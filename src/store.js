@@ -1,0 +1,120 @@
+import { ref, watch, getCurrentScope, onScopeDispose } from 'vue'
+import { liveQuery } from 'dexie'
+import { db } from './db.js'
+import { addDays, todayKey } from './dates.js'
+import { DEFAULT_SETTINGS, postponeCheck } from './rules.js'
+import { BASE_SUBJECTS, TEMPLATES } from './catalog.js'
+
+export const newId = () =>
+  globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+
+// 应用开着过了零点，"今天"也要跟着变
+export const today = ref(todayKey())
+function refreshToday() {
+  const k = todayKey()
+  if (k !== today.value) today.value = k
+}
+setInterval(refreshToday, 60_000)
+document.addEventListener('visibilitychange', refreshToday)
+
+/** 把 Dexie 查询变成会自动刷新的 ref；deps 里的 ref 变了会重新查询 */
+export function useLive(querier, deps, initial) {
+  const value = ref(initial)
+  let sub
+  const start = () => {
+    sub?.unsubscribe()
+    sub = liveQuery(querier).subscribe({
+      next: (v) => (value.value = v),
+      error: (e) => console.error(e),
+    })
+  }
+  if (deps.length) watch(deps, start, { immediate: true })
+  else start()
+  if (getCurrentScope()) onScopeDispose(() => sub?.unsubscribe())
+  return value
+}
+
+async function loadSettings() {
+  const s = structuredClone(DEFAULT_SETTINGS)
+  for (const row of await db.settings.toArray()) s[row.key] = row.value
+  return s
+}
+
+export const settings = useLive(loadSettings, [], structuredClone(DEFAULT_SETTINGS))
+
+export const setSetting = (key, value) => db.settings.put({ key, value })
+
+export const countPostponedOn = (day) => db.tasks.where('postponedFrom').equals(day).count()
+
+export function toggleDone(task) {
+  return db.tasks.update(task.id, { doneAt: task.doneAt ? null : new Date().toISOString() })
+}
+
+export function postpone(taskId) {
+  return db.transaction('rw', db.tasks, db.settings, async () => {
+    const day = today.value
+    const task = await db.tasks.get(taskId)
+    const check = postponeCheck(task, {
+      today: day,
+      postponedToday: await countPostponedOn(day),
+      settings: await loadSettings(),
+    })
+    if (!check.ok) throw new Error(check.reason)
+    await db.tasks.update(taskId, {
+      planDate: addDays(day, 1),
+      postponedFrom: [...(task.postponedFrom ?? []), day],
+    })
+  })
+}
+
+export const deleteTask = (id) => db.tasks.delete(id)
+
+/** 删掉一次布置的作业和它生成的全部任务 */
+export function deleteGroup(groupId) {
+  return db.transaction('rw', db.tasks, db.groups, async () => {
+    await db.tasks.where('groupId').equals(groupId).delete()
+    await db.groups.delete(groupId)
+  })
+}
+
+/** 布置一次作业：items = [{ title, minutes, days: [日期] }]，每个日期生成一件任务 */
+export async function addAssignment({ scope, subject, dueDate, items }) {
+  const groupId = newId()
+  const now = new Date().toISOString()
+  const tasks = items.flatMap((it, order) =>
+    it.days.map((d) => ({
+      id: newId(),
+      order, // 布置时的先后顺序，同一批作业按它排
+
+      groupId,
+      scope,
+      subject,
+      title: it.title,
+      minutes: it.minutes || null, // 预估要做多少分钟，没填是 null
+      planDate: d,
+      dueDate,
+      postponedFrom: [],
+      doneAt: null,
+      createdAt: now,
+    })),
+  )
+  await db.transaction('rw', db.tasks, db.groups, db.settings, async () => {
+    await db.groups.add({ id: groupId, scope, subject, assignedDate: today.value, dueDate, createdAt: now })
+    await db.tasks.bulkAdd(tasks)
+
+    // 记住自定义学科和自己写过的作业名，下次直接点选
+    const s = await loadSettings()
+    const rows = []
+    if (!BASE_SUBJECTS.includes(subject) && !s.customSubjects.includes(subject)) {
+      rows.push({ key: 'customSubjects', value: [...s.customSubjects, subject] })
+    }
+    const templates = TEMPLATES[subject] ?? []
+    const fresh = items.map((i) => i.title).filter((t) => !templates.includes(t))
+    if (fresh.length) {
+      const merged = [...new Set([...fresh, ...(s.recentTitles[subject] ?? [])])].slice(0, 8)
+      rows.push({ key: 'recentTitles', value: { ...s.recentTitles, [subject]: merged } })
+    }
+    if (rows.length) await db.settings.bulkPut(rows)
+  })
+  return tasks.length
+}

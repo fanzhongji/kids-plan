@@ -1,0 +1,167 @@
+<script setup>
+import { computed } from 'vue'
+import { db } from '../db.js'
+import { today, settings, useLive, toggleDone, postpone, countPostponedOn } from '../store.js'
+import { longDate, daysBetween, toKey } from '../dates.js'
+import { postponeCheck } from '../rules.js'
+import { SCOPES, sortTasks, sumMinutes, fmtMinutes } from '../catalog.js'
+import { ask, toast } from '../ui.js'
+import TaskItem from '../components/TaskItem.vue'
+
+const emit = defineEmits(['go'])
+
+const todayTasks = useLive(() => db.tasks.where('planDate').equals(today.value).toArray(), [today], [])
+
+// 计划日期已过、还没做完的任务不会自动挪走，留在这里提醒。今天补完的也留着，方便撤销
+const overdue = useLive(
+  async () => {
+    const rows = await db.tasks.where('planDate').below(today.value).toArray()
+    return sortTasks(rows.filter((t) => !t.doneAt || toKey(new Date(t.doneAt)) === today.value))
+  },
+  [today],
+  [],
+)
+
+const postponedToday = useLive(() => countPostponedOn(today.value), [today], 0)
+
+const sections = computed(() =>
+  SCOPES.map((s) => ({ ...s, tasks: sortTasks(todayTasks.value.filter((t) => t.scope === s.id)) })).filter(
+    (s) => s.tasks.length,
+  ),
+)
+
+const total = computed(() => todayTasks.value.length)
+const doneCount = computed(() => todayTasks.value.filter((t) => t.doneAt).length)
+const allDone = computed(() => total.value > 0 && doneCount.value === total.value && !overdue.value.some((t) => !t.doneAt))
+
+// 今天的任务（不含之前没完成的）还剩多少分钟
+const leftMinutes = computed(() => sumMinutes(todayTasks.value.filter((t) => !t.doneAt)))
+
+const leftPostpones = computed(() => Math.max(0, settings.value.maxPostponePerDay - postponedToday.value))
+
+const needBackup = computed(() => {
+  const t = settings.value.lastBackupAt
+  if (!total.value && !overdue.value.length) return false
+  return !t || Date.now() - new Date(t).getTime() > 7 * 86400000
+})
+
+const check = (t) => postponeCheck(t, { today: today.value, postponedToday: postponedToday.value, settings: settings.value })
+
+async function doPostpone(task) {
+  const c = check(task)
+  if (!c.ok) return toast(c.reason)
+  if (!(await ask(`把「${task.title}」挪到明天？\n今天还能挪 ${leftPostpones.value} 件。`, { okText: '挪到明天' }))) return
+  try {
+    await postpone(task.id)
+    toast('已挪到明天')
+  } catch (e) {
+    toast(e.message)
+  }
+}
+</script>
+
+<template>
+  <div>
+    <h2>今天 <small>{{ longDate(today) }}</small></h2>
+
+    <div v-if="needBackup" class="banner" @click="emit('go', 'settings')">
+      超过一周没备份了，点这里去导出备份 →
+    </div>
+
+    <div v-if="total" class="card progress">
+      <div class="nums">
+        <span><b>{{ doneCount }}</b> / {{ total }} 件完成</span>
+        <span v-if="leftMinutes" class="left">还剩约 {{ fmtMinutes(leftMinutes) }}</span>
+      </div>
+      <div class="bar"><div :style="{ width: (doneCount / total) * 100 + '%' }" /></div>
+      <div v-if="allDone" class="cheer">🎉 今天的计划全部完成！</div>
+      <div v-else class="tip">今天还能挪 {{ leftPostpones }} 件到明天</div>
+    </div>
+
+    <div v-if="overdue.length" class="section">
+      <h3 class="warn">之前没完成的</h3>
+      <TaskItem
+        v-for="t in overdue"
+        :key="t.id"
+        :task="t"
+        :late="daysBetween(t.planDate, today)"
+        @toggle="toggleDone(t)"
+      />
+    </div>
+
+    <div v-for="s in sections" :key="s.id" class="section">
+      <h3>{{ s.label }}</h3>
+      <TaskItem
+        v-for="t in s.tasks"
+        :key="t.id"
+        :task="t"
+        :postponable="check(t)"
+        @toggle="toggleDone(t)"
+        @postpone="doPostpone(t)"
+      />
+    </div>
+
+    <div v-if="!total && !overdue.length" class="empty">
+      <p>今天没有计划的任务</p>
+      <button class="btn" style="margin-top: 20px" @click="emit('go', 'add')">去布置作业</button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+h2 small {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: 8px;
+}
+.banner {
+  background: #fff3bf;
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.progress .nums {
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+.progress .nums {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.progress .left {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.progress .nums b {
+  font-size: 32px;
+}
+.bar {
+  height: 14px;
+  background: #f1ece2;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.bar div {
+  height: 100%;
+  background: var(--ok);
+  transition: width 0.3s;
+}
+.cheer {
+  margin-top: 12px;
+  font-size: 20px;
+  font-weight: 700;
+}
+.tip {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.warn {
+  color: #e03131;
+}
+</style>

@@ -1,0 +1,115 @@
+:root {
+  --bg: #fff8ec;
+  --fg: #2b2d42;
+  --muted: #8d99ae;
+  --ok: #06d6a0;
+  --primary: #ffb703;
+  --border: #e9ecef;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+h2 { font-size: 28px; font-weight: 800; margin-bottom: 16px; }
+h3 { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.btn {
+  background: var(--primary);
+  color: var(--fg);
+  border: none;
+  font-size: 18px;
+  font-weight: 700;
+  padding: 14px 24px;
+  border-radius: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.btn.small {
+  font-size: 14px;
+  padding: 8px 16px;
+}
+.btn.ghost {
+  background: transparent;
+  color: var(--fg);
+}
+.btn:disabled { opacity: 0.4; pointer-events: none; }
+input, select, textarea {
+  font-size: 18px;
+  padding: 14px 18px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  width: 100%;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+main {
+  flex: 1;
+  padding: 20px 20px 100px;
+  max-width: 680px;
+  margin: 0 auto;
+  width: 100%;
+}
+.tabs {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #fff;
+  border-top: 1px solid var(--border);
+  display: flex;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  gap: 4px;
+  z-index: 10;
+}
+.tabs button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px;
+  background: transparent;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 12px;
+}
+.tabs .on { background: var(--bg); color: var(--fg); }
+.tabs .ico { font-size: 24px; }
+
+.subject-tag {
+  font-size: 13px;
+  color: #fff;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.card {
+  background: #fff;
+  border-radius: 20px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+.section { margin-bottom: 28px; }
+.empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 40px;
+  font-size: 18px;
+}
