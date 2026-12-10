@@ -9,3 +9,8 @@ db.version(1).stores({
   groups: 'id',
   settings: 'key',
 })
+db.version(2).stores({
+  // 例行任务 { id, subject, title, minutes, days: [星期几，0 是周日], startDate, createdAt }
+  // 每天打开应用时按它生成当天的任务，任务上带 routineId，没有 groupId
+  routines: 'id',
+})

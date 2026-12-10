@@ -4,6 +4,7 @@ import { db } from './db.js'
 import { addDays, todayKey } from './dates.js'
 import { DEFAULT_SETTINGS, postponeCheck } from './rules.js'
 import { BASE_SUBJECTS, TEMPLATES } from './catalog.js'
+import { routineOn, routineTask, routineTaskId } from './routines.js'
 
 export const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -117,4 +118,48 @@ export async function addAssignment({ scope, subject, dueDate, items }) {
     if (rows.length) await db.settings.bulkPut(rows)
   })
   return tasks.length
+}
+
+/** 给 day 这天补上该做的例行任务；已经生成过的不动，打过的勾还在 */
+export function ensureRoutineTasks(day = today.value) {
+  return db.transaction('rw', db.tasks, db.routines, async () => {
+    const due = (await db.routines.toArray()).filter((r) => routineOn(r, day))
+    const have = await db.tasks.bulkGet(due.map((r) => routineTaskId(r.id, day)))
+    const fresh = due.filter((_, i) => !have[i]).map((r) => routineTask(r, day))
+    if (fresh.length) await db.tasks.bulkAdd(fresh)
+  })
+}
+watch(today, (d) => ensureRoutineTasks(d).catch((e) => console.error(e)), { immediate: true })
+
+/** 新建例行任务，从今天开始算 */
+export async function addRoutine({ subject, title, minutes, days }) {
+  const routine = {
+    id: newId(),
+    subject,
+    title,
+    minutes: minutes || null,
+    days: [...days].sort(),
+    startDate: today.value,
+    createdAt: new Date().toISOString(),
+  }
+  await db.transaction('rw', db.routines, db.settings, async () => {
+    await db.routines.add(routine)
+    const s = await loadSettings()
+    if (!BASE_SUBJECTS.includes(subject) && !s.customSubjects.includes(subject)) {
+      await setSetting('customSubjects', [...s.customSubjects, subject])
+    }
+  })
+  await ensureRoutineTasks()
+  return routine
+}
+
+/**
+ * 停掉一条例行任务，从明天起不再安排。今天已经排上的照样要做，
+ * 免得用删除逃掉今天的；只有今天刚建的（写错了）连今天那件一起删。
+ */
+export function deleteRoutine(routine) {
+  return db.transaction('rw', db.tasks, db.routines, async () => {
+    await db.routines.delete(routine.id)
+    if (routine.startDate === today.value) await db.tasks.delete(routineTaskId(routine.id, today.value))
+  })
 }

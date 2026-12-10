@@ -25,7 +25,8 @@ const moved = computed(() => props.task.postponedFrom?.length ?? 0)
       <div class="title">{{ task.title }}</div>
       <div class="meta">
         <span class="subject-tag" :style="{ background: subjectColor(task.subject) }">{{ task.subject }}</span>
-        <span>{{ scopeLabel(task.scope) }}</span>
+        <span v-if="task.scope">{{ scopeLabel(task.scope) }}</span>
+        <span v-if="task.routineId" class="routine">🔁 例行</span>
         <span v-if="task.minutes" class="mins">⏱ {{ fmtMinutes(task.minutes) }}</span>
         <span v-if="dateLabel" class="when">{{ dateLabel }}</span>
         <span v-if="task.dueDate">{{ md(task.dueDate) }} 交</span>
@@ -113,6 +114,10 @@ const moved = computed(() => props.task.postponedFrom?.length ?? 0)
 }
 .moved {
   color: #e8590c;
+}
+.routine {
+  color: #0c8599;
+  font-weight: 600;
 }
 .btn.small {
   flex: none;

@@ -6,6 +6,7 @@ import { addDays, range, md, weekday, relName, daysBetween } from '../dates.js'
 import { SCOPES, BASE_SUBJECTS, TEMPLATES, MINUTE_CHOICES, subjectColor, fmtMinutes } from '../catalog.js'
 import { ask, toast } from '../ui.js'
 import { assignNext, unassignLast, nextNumberedTitles } from '../distribute.js'
+import { routineOn } from '../routines.js'
 
 defineOptions({ name: 'AddView' })
 const emit = defineEmits(['saved'])
@@ -42,6 +43,7 @@ const existing = useLive(
   [today],
   [],
 )
+const routines = useLive(() => db.routines.toArray(), [], [])
 const load = computed(() => {
   const out = {}
   const add = (d, minutes) => {
@@ -51,6 +53,10 @@ const load = computed(() => {
   }
   for (const t of existing.value) add(t.planDate, t.minutes)
   for (const it of items.value) for (const d of it.days) add(d, it.minutes)
+  // 今天的例行任务已经在 existing 里了，以后的还没生成，按设置算上
+  for (const d of planDays.value) {
+    if (d > today.value) for (const r of routines.value) if (routineOn(r, d)) add(d, r.minutes)
+  }
   return out
 })
 const loadN = (d) => load.value[d]?.n ?? 0

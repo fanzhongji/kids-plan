@@ -3,6 +3,7 @@ import { postponeCheck, DEFAULT_SETTINGS } from './rules.js'
 import { addDays, range, daysBetween } from './dates.js'
 import { parseBackup, buildBackup } from './backup.js'
 import { fmtMinutes, sumMinutes, sortTasks } from './catalog.js'
+import { routineOn, routineTask, daysLabel } from './routines.js'
 
 const today = '2026-12-08'
 const base = { id: 'a', title: '背单词', subject: '英语', planDate: today, dueDate: '2026-12-12', postponedFrom: [], doneAt: null }
@@ -36,6 +37,39 @@ describe('postponeCheck', () => {
   })
   it('设成 0 就不能挪', () => {
     expect(postponeCheck(base, ctx({ settings: { ...DEFAULT_SETTINGS, maxPostponePerDay: 0 } })).ok).toBe(false)
+  })
+  it('例行任务不能挪', () => {
+    expect(postponeCheck({ ...base, dueDate: null, routineId: 'r1' }, ctx()).ok).toBe(false)
+  })
+})
+
+describe('例行任务', () => {
+  // 2026-12-08 是周二
+  const r = { id: 'r1', title: '读书', subject: '语文', minutes: 30, days: [1, 2, 3, 4, 5], startDate: today, createdAt: 'x' }
+  it('按星期几安排，从开始那天起算', () => {
+    expect(routineOn(r, today)).toBe(true)
+    expect(routineOn(r, '2026-12-12')).toBe(false) // 周六
+    expect(routineOn(r, '2026-12-14')).toBe(true) // 下周一
+    expect(routineOn(r, '2026-12-07')).toBe(false) // 开始之前
+  })
+  it('同一天生成的任务 id 一样，不会重复', () => {
+    expect(routineTask(r, today).id).toBe(routineTask(r, today).id)
+    expect(routineTask(r, today).id).not.toBe(routineTask(r, '2026-12-09').id)
+    expect(routineTask(r, today)).toMatchObject({ routineId: 'r1', planDate: today, minutes: 30, doneAt: null })
+  })
+  it('天数的说法', () => {
+    expect(daysLabel([0, 1, 2, 3, 4, 5, 6])).toBe('每天')
+    expect(daysLabel([5, 4, 3, 2, 1])).toBe('上学日')
+    expect(daysLabel([6, 0])).toBe('周末')
+    expect(daysLabel([0, 3, 1])).toBe('每周一、三、日')
+  })
+  it('备份带上例行任务；旧版备份没有也能导回来', () => {
+    const v2 = parseBackup(JSON.stringify(buildBackup({ tasks: [routineTask(r, today)], groups: [], routines: [r], settings: [] })))
+    expect(v2.routines).toHaveLength(1)
+    const v1 = parseBackup(JSON.stringify({ app: 'kid-planner', version: 1, tasks: [base], groups: [], settings: [] }))
+    expect(v1.routines).toEqual([])
+    const bad = buildBackup({ tasks: [], groups: [], routines: [{ ...r, days: [7] }], settings: [] })
+    expect(() => parseBackup(JSON.stringify(bad))).toThrow()
   })
 })
 

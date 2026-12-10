@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
  */
 export function postponeCheck(task, { today, postponedToday, settings }) {
   if (task.doneAt) return { ok: false, reason: '这件已经完成啦' }
+  if (task.routineId) return { ok: false, reason: '每天的例行任务要当天做完，明天还有明天的' }
   if (task.planDate !== today) return { ok: false, reason: '只能挪今天的任务' }
   if (task.dueDate && addDays(today, 1) > task.dueDate) {
     return { ok: false, reason: `最晚 ${md(task.dueDate)} 要做完，不能再往后挪了` }

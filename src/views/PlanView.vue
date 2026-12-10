@@ -5,9 +5,20 @@ import { today, useLive, toggleDone, deleteTask, deleteGroup } from '../store.js
 import { longDate, relName, md, weekday } from '../dates.js'
 import { sortTasks, byOrder, scopeLabel, subjectColor, sumMinutes, fmtMinutes } from '../catalog.js'
 import { ask, toast } from '../ui.js'
+import { routineOn } from '../routines.js'
 import TaskItem from '../components/TaskItem.vue'
+import RoutineView from './RoutineView.vue'
 
 const view = ref('date')
+
+// 例行任务只在当天生成，以后的日子在这里提一句，看得出那天一共要做多少
+const routines = useLive(() => db.routines.toArray(), [], [])
+const routinesOn = (day) => (day > today.value ? routines.value.filter((r) => routineOn(r, day)) : [])
+function routineNote(day) {
+  const rs = routinesOn(day)
+  const mins = sumMinutes(rs)
+  return `还有每天例行：${rs.map((r) => r.title).join('、')}${mins ? `，约 ${fmtMinutes(mins)}` : ''}`
+}
 
 // 只能删当天布置的作业（写错了能改）；以前布置的删不掉，避免用删除绕过"挪任务"的限制
 const editableGroups = useLive(
@@ -68,10 +79,13 @@ async function doDeleteGroup(g) {
       <div class="toggle">
         <button :class="{ on: view === 'date' }" @click="view = 'date'">按日期</button>
         <button :class="{ on: view === 'group' }" @click="view = 'group'">按作业</button>
+        <button :class="{ on: view === 'routine' }" @click="view = 'routine'">每天例行</button>
       </div>
     </div>
 
-    <template v-if="view === 'date'">
+    <RoutineView v-if="view === 'routine'" />
+
+    <template v-else-if="view === 'date'">
       <div v-for="d in byDate" :key="d.key" class="section">
         <h3>
           {{ relName(d.key, today) }} <small>{{ longDate(d.key) }} · {{ d.done }}/{{ d.tasks.length }}<template v-if="d.minutes"> · 约 {{ fmtMinutes(d.minutes) }}</template></small>
@@ -84,6 +98,7 @@ async function doDeleteGroup(g) {
           @toggle="toggleDone(t)"
           @delete="doDelete(t)"
         />
+        <p v-if="routinesOn(d.key).length" class="routine-note">🔁 {{ routineNote(d.key) }}</p>
       </div>
       <p v-if="!byDate.length" class="empty">接下来没有安排</p>
     </template>
@@ -173,6 +188,12 @@ h3 small {
   border-radius: 12px;
   font-size: 14px;
   color: var(--muted);
+}
+.routine-note {
+  font-size: 14px;
+  color: #0c8599;
+  font-weight: 600;
+  padding: 0 6px;
 }
 .danger {
   color: #e03131;

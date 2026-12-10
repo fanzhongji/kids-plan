@@ -13,10 +13,11 @@ const emit = defineEmits(['go'])
 const todayTasks = useLive(() => db.tasks.where('planDate').equals(today.value).toArray(), [today], [])
 
 // 计划日期已过、还没做完的任务不会自动挪走，留在这里提醒。今天补完的也留着，方便撤销
+// 例行任务过了当天就算了，不往后补
 const overdue = useLive(
   async () => {
     const rows = await db.tasks.where('planDate').below(today.value).toArray()
-    return sortTasks(rows.filter((t) => !t.doneAt || toKey(new Date(t.doneAt)) === today.value))
+    return sortTasks(rows.filter((t) => !t.routineId && (!t.doneAt || toKey(new Date(t.doneAt)) === today.value)))
   },
   [today],
   [],
@@ -24,11 +25,14 @@ const overdue = useLive(
 
 const postponedToday = useLive(() => countPostponedOn(today.value), [today], 0)
 
-const sections = computed(() =>
-  SCOPES.map((s) => ({ ...s, tasks: sortTasks(todayTasks.value.filter((t) => t.scope === s.id)) })).filter(
-    (s) => s.tasks.length,
-  ),
-)
+const sections = computed(() => {
+  const routines = sortTasks(todayTasks.value.filter((t) => t.routineId))
+  const scoped = SCOPES.map((s) => ({
+    ...s,
+    tasks: sortTasks(todayTasks.value.filter((t) => !t.routineId && t.scope === s.id)),
+  }))
+  return [{ id: 'routine', label: '每天都做', tasks: routines }, ...scoped].filter((s) => s.tasks.length)
+})
 
 const total = computed(() => todayTasks.value.length)
 const doneCount = computed(() => todayTasks.value.filter((t) => t.doneAt).length)
@@ -95,7 +99,7 @@ async function doPostpone(task) {
         v-for="t in s.tasks"
         :key="t.id"
         :task="t"
-        :postponable="check(t)"
+        :postponable="t.routineId ? null : check(t)"
         @toggle="toggleDone(t)"
         @postpone="doPostpone(t)"
       />

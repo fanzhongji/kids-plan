@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { db } from '../db.js'
-import { settings, setSetting, useLive } from '../store.js'
+import { settings, setSetting, useLive, ensureRoutineTasks } from '../store.js'
 import { ask, tell, toast } from '../ui.js'
 import { buildBackup, shareBackup, parseBackup, restoreBackup } from '../backup.js'
 
@@ -11,6 +11,7 @@ const payload = useLive(
     buildBackup({
       tasks: await db.tasks.toArray(),
       groups: await db.groups.toArray(),
+      routines: await db.routines.toArray(),
       settings: await db.settings.toArray(),
     }),
   [],
@@ -41,11 +42,13 @@ async function onPickFile(e) {
   try {
     const data = parseBackup(await file.text())
     const when = new Date(data.exportedAt).toLocaleString('zh-CN')
-    const ok = await ask(`用这个备份（${when}，${data.tasks.length} 件任务）替换现在的全部数据？`, {
+    const routines = data.routines.length ? `、${data.routines.length} 条例行任务` : ''
+    const ok = await ask(`用这个备份（${when}，${data.tasks.length} 件任务${routines}）替换现在的全部数据？`, {
       okText: '替换',
     })
     if (!ok) return
     await restoreBackup(data)
+    await ensureRoutineTasks()
     toast('恢复好了')
   } catch (err) {
     tell(err.message)
