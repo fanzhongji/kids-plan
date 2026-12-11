@@ -1,8 +1,8 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { db } from '../db.js'
 import { today, settings, useLive, addRoutine, deleteRoutine } from '../store.js'
-import { BASE_SUBJECTS, MINUTE_CHOICES, subjectColor, fmtMinutes } from '../catalog.js'
+import { BASE_SUBJECTS, MINUTE_CHOICES, subjectColor, fmtMinutes, guessMinutes } from '../catalog.js'
 import { WEEK_ORDER, weekShort, DAY_PRESETS, ROUTINE_TEMPLATES, daysLabel, routineOn } from '../routines.js'
 import { ask, toast } from '../ui.js'
 
@@ -18,6 +18,11 @@ const customSubject = ref('')
 const addingSubject = ref(false)
 const DEFAULT_MINUTES = 10
 const minutes = ref(DEFAULT_MINUTES)
+// 时间跟着名字估，自己选过时间就不再改
+const minutesPicked = ref(false)
+watch(title, (t) => {
+  if (!minutesPicked.value) minutes.value = guessMinutes(t, DEFAULT_MINUTES)
+})
 const days = ref([...DAY_PRESETS[0].days])
 
 // 模板带的学科（比如"运动"）不在列表里时也要能显示出来
@@ -66,8 +71,8 @@ async function save() {
   }
   await addRoutine({ subject: s, title: t, minutes: minutes.value, days: days.value })
   toast(`加好了：${when}${t}`)
+  minutesPicked.value = false
   title.value = ''
-  minutes.value = DEFAULT_MINUTES
 }
 
 async function doDelete(r) {
@@ -135,7 +140,13 @@ async function doDelete(r) {
       </div>
 
       <h4>每次多久</h4>
-      <select v-model.number="minutes" class="min-select" :class="{ unset: !minutes }" aria-label="预估时间">
+      <select
+        v-model.number="minutes"
+        class="min-select"
+        :class="{ unset: !minutes }"
+        aria-label="预估时间"
+        @change="minutesPicked = true"
+      >
         <option v-for="m in MINUTE_CHOICES" :key="m" :value="m">{{ minuteLabel(m) }}</option>
       </select>
 

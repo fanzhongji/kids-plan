@@ -16,6 +16,30 @@ export const TEMPLATES = {
 // 预估时间的选项（分钟），0 表示不填
 export const MINUTE_CHOICES = [0, 5, 10, 15, 20, 30, 40, 50, 60, 90, 120]
 
+// 按作业名里的关键词估一个默认时间，按小学生的一般速度；从上往下第一个对上的算数，取值都在 MINUTE_CHOICES 里
+const MINUTE_GUESSES = [
+  [['试卷', '卷子', '测试'], 40],
+  [['作文'], 40],
+  [['钢琴', '练琴', '乐器'], 30],
+  [['日记', '周记'], 20],
+  [['练习册', '习题', '练习'], 20],
+  [['阅读', '读书', '看书'], 20],
+  [['绘本'], 15],
+  [['背诵', '背课文'], 15],
+  [['订正', '错题'], 15],
+  [['练字', '字帖'], 15],
+  [['听读', '朗读', '跟读', '听录音'], 10],
+  [['单词', '生字', '默写', '听写'], 10],
+  [['口算', '计算'], 10],
+  [['预习', '复习'], 10],
+  [['跳绳', '跑步', '运动'], 10],
+]
+
+export function guessMinutes(title, fallback = 15) {
+  const hit = MINUTE_GUESSES.find(([words]) => words.some((w) => title.includes(w)))
+  return hit ? hit[1] : fallback
+}
+
 export function fmtMinutes(n) {
   if (!n) return ''
   const h = Math.floor(n / 60)

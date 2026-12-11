@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { db } from '../db.js'
 import { today, settings, useLive, addAssignment } from '../store.js'
 import { addDays, range, md, weekday, relName, daysBetween } from '../dates.js'
-import { SCOPES, BASE_SUBJECTS, TEMPLATES, MINUTE_CHOICES, subjectColor, fmtMinutes } from '../catalog.js'
+import { SCOPES, BASE_SUBJECTS, TEMPLATES, MINUTE_CHOICES, subjectColor, fmtMinutes, guessMinutes } from '../catalog.js'
 import { ask, toast } from '../ui.js'
 import { assignNext, unassignLast, nextNumberedTitles } from '../distribute.js'
 import { routineOn } from '../routines.js'
@@ -90,7 +90,7 @@ function confirmCustomSubject() {
 function addItem(title) {
   title = title.trim()
   if (!title) return
-  items.value.push({ key: ++seq, title, minutes: 0, days: [] })
+  items.value.push({ key: ++seq, title, minutes: guessMinutes(title), days: [] })
 }
 function addCustomItem() {
   addItem(customTitle.value)
@@ -229,7 +229,7 @@ async function save() {
 
       <div v-if="items.length" class="added">
         <div class="added-head">
-          <p class="hint">已经加了 {{ items.length }} 件，名字可以点进去改。估一下每件要做多久</p>
+          <p class="hint">已经加了 {{ items.length }} 件，名字可以点进去改。时间是估的，不准就改一下</p>
           <select v-if="items.length > 1" class="min-select all" aria-label="全部设成" @change="setAllMinutes">
             <option value="">全部设成…</option>
             <option v-for="m in MINUTE_CHOICES.filter(Boolean)" :key="m" :value="m">{{ fmtMinutes(m) }}</option>

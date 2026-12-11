@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { postponeCheck, DEFAULT_SETTINGS } from './rules.js'
 import { addDays, range, daysBetween } from './dates.js'
 import { parseBackup, buildBackup } from './backup.js'
-import { fmtMinutes, sumMinutes, sortTasks } from './catalog.js'
-import { routineOn, routineTask, daysLabel } from './routines.js'
+import { fmtMinutes, sumMinutes, sortTasks, guessMinutes, TEMPLATES, MINUTE_CHOICES } from './catalog.js'
+import { routineOn, routineTask, daysLabel, ROUTINE_TEMPLATES } from './routines.js'
 
 const today = '2026-12-08'
 const base = { id: 'a', title: '背单词', subject: '英语', planDate: today, dueDate: '2026-12-12', postponedFrom: [], doneAt: null }
@@ -100,6 +100,18 @@ describe('预估时间', () => {
     expect(fmtMinutes(20)).toBe('20 分钟')
     expect(fmtMinutes(60)).toBe('1 小时')
     expect(fmtMinutes(90)).toBe('1 小时 30 分钟')
+  })
+  it('按名字估默认时间', () => {
+    expect(guessMinutes('写作文')).toBe(40)
+    expect(guessMinutes('背单词 Unit3')).toBe(10)
+    expect(guessMinutes('语文练习册 P12')).toBe(20)
+    expect(guessMinutes('读书 30 页')).toBe(20)
+    expect(guessMinutes('作业 3')).toBe(15)
+    expect(guessMinutes('', 10)).toBe(10)
+  })
+  it('常用作业和例行任务估出来的时间都能在下拉里选到', () => {
+    const titles = [...Object.values(TEMPLATES).flat(), ...ROUTINE_TEMPLATES.map((t) => t.title)]
+    for (const t of titles) expect(MINUTE_CHOICES, t).toContain(guessMinutes(t))
   })
   it('合计时跳过没填的', () => {
     expect(sumMinutes([{ minutes: 20 }, { minutes: null }, {}, { minutes: 15 }])).toBe(35)
