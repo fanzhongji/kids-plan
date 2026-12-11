@@ -3,12 +3,14 @@ import { ref } from 'vue'
 import TodayView from './views/TodayView.vue'
 import AddView from './views/AddView.vue'
 import PlanView from './views/PlanView.vue'
+import RoutineView from './views/RoutineView.vue'
 import SettingsView from './views/SettingsView.vue'
 import AppDialog from './components/AppDialog.vue'
 
 const tabs = [
   { id: 'today', label: '今天', ico: '☀️', view: TodayView },
   { id: 'add', label: '布置作业', ico: '✏️', view: AddView },
+  { id: 'routine', label: '每天例行', ico: '🔁', view: RoutineView },
   { id: 'plan', label: '计划', ico: '🗓️', view: PlanView },
   { id: 'settings', label: '设置', ico: '⚙️', view: SettingsView },
 ]

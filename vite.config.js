@@ -5,6 +5,12 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   // 相对路径，部署到 GitHub Pages 的 /仓库名/ 子路径下也能用
   base: './',
+  // 设置页显示的版本，用来确认 iPad 上是不是新版
+  define: {
+    __BUILD_TIME__: JSON.stringify(
+      new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    ),
+  },
   plugins: [
     vue(),
     VitePWA({

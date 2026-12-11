@@ -7,7 +7,6 @@ import { sortTasks, byOrder, scopeLabel, subjectColor, sumMinutes, fmtMinutes } 
 import { ask, toast } from '../ui.js'
 import { routineOn } from '../routines.js'
 import TaskItem from '../components/TaskItem.vue'
-import RoutineView from './RoutineView.vue'
 
 const view = ref('date')
 
@@ -79,13 +78,10 @@ async function doDeleteGroup(g) {
       <div class="toggle">
         <button :class="{ on: view === 'date' }" @click="view = 'date'">按日期</button>
         <button :class="{ on: view === 'group' }" @click="view = 'group'">按作业</button>
-        <button :class="{ on: view === 'routine' }" @click="view = 'routine'">每天例行</button>
       </div>
     </div>
 
-    <RoutineView v-if="view === 'routine'" />
-
-    <template v-else-if="view === 'date'">
+    <template v-if="view === 'date'">
       <div v-for="d in byDate" :key="d.key" class="section">
         <h3>
           {{ relName(d.key, today) }} <small>{{ longDate(d.key) }} · {{ d.done }}/{{ d.tasks.length }}<template v-if="d.minutes"> · 约 {{ fmtMinutes(d.minutes) }}</template></small>

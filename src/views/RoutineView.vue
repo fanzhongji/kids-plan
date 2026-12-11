@@ -82,6 +82,7 @@ async function doDelete(r) {
 
 <template>
   <div>
+    <h2>每天例行</h2>
     <div v-for="r in routines" :key="r.id" class="routine">
       <div class="r-body">
         <div class="r-title">{{ r.title }}</div>

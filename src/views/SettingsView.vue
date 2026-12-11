@@ -55,6 +55,8 @@ async function onPickFile(e) {
   }
 }
 
+const BUILD_TIME = __BUILD_TIME__
+
 const PER_TASK = [0, 1, 2]
 const PER_DAY = [0, 1, 2, 3]
 </script>
@@ -106,6 +108,8 @@ const PER_DAY = [0, 1, 2, 3]
         <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="onPickFile" />
       </div>
     </div>
+
+    <p class="version">版本 {{ BUILD_TIME }}</p>
   </div>
 </template>
 
@@ -153,5 +157,10 @@ const PER_DAY = [0, 1, 2, 3]
 }
 .btn.ghost {
   border: 2px solid var(--border);
+}
+.version {
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
 }
 </style>
