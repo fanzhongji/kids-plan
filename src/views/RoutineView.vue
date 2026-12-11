@@ -16,7 +16,8 @@ const title = ref('')
 const subject = ref('')
 const customSubject = ref('')
 const addingSubject = ref(false)
-const minutes = ref(0)
+const DEFAULT_MINUTES = 10
+const minutes = ref(DEFAULT_MINUTES)
 const days = ref([...DAY_PRESETS[0].days])
 
 // 模板带的学科（比如"运动"）不在列表里时也要能显示出来
@@ -66,7 +67,7 @@ async function save() {
   await addRoutine({ subject: s, title: t, minutes: minutes.value, days: days.value })
   toast(`加好了：${when}${t}`)
   title.value = ''
-  minutes.value = 0
+  minutes.value = DEFAULT_MINUTES
 }
 
 async function doDelete(r) {
