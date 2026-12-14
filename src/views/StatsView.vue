@@ -1,10 +1,12 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { db } from '../db.js'
-import { today, useLive } from '../store.js'
-import { addDays, range, md, weekday } from '../dates.js'
+import { today, settings, useStars, redeem } from '../store.js'
+import { addDays, range, md, weekday, toKey } from '../dates.js'
 import { subjectColor, fmtMinutes } from '../catalog.js'
-import { dayStats, fullDay, streaks, summarize } from '../stats.js'
+import { fullDay, summarize } from '../stats.js'
+import { ask, toast } from '../ui.js'
+
+const emit = defineEmits(['go'])
 
 const RANGES = [
   { n: 7, label: '近 7 天' },
@@ -12,9 +14,23 @@ const RANGES = [
 ]
 const span = ref(7)
 
-const tasks = useLive(() => db.tasks.toArray(), [], [])
-const days = computed(() => dayStats(tasks.value, today.value))
-const streak = computed(() => streaks(days.value, today.value))
+const stars = useStars()
+const tasks = computed(() => stars.value.tasks)
+const days = computed(() => stars.value.days)
+const streak = computed(() => stars.value.streak)
+const todayStars = computed(() => stars.value.byDay.get(today.value)?.total ?? 0)
+const recent = computed(() => [...settings.value.redemptions].reverse().slice(0, 3))
+const when = (iso) => md(toKey(new Date(iso)))
+
+async function doRedeem(r) {
+  if (!(await ask(`用 ${r.cost} 颗星星换「${r.title}」？\n换完还剩 ${stars.value.balance - r.cost} 颗。`, { okText: '兑换' }))) return
+  try {
+    await redeem(r.id)
+    toast(`换好了：${r.title}`)
+  } catch (e) {
+    toast(e.message)
+  }
+}
 
 // 汇总只算已经过去的日子，今天还在做，只在柱子里显示
 const from = computed(() => addDays(today.value, -span.value))
@@ -32,6 +48,13 @@ const bars = computed(() => {
     label: span.value === 7 ? weekday(s.day).slice(1) : i % 5 === 0 || s.day === today.value ? md(s.day) : '',
   }))
 })
+
+const starBars = computed(() => {
+  const list = bars.value.map((b) => ({ ...b, stars: stars.value.byDay.get(b.day)?.total ?? 0 }))
+  const max = Math.max(1, ...list.map((b) => b.stars))
+  return list.map((b) => ({ ...b, sh: `${(b.stars / max) * 100}%` }))
+})
+const starsInSpan = computed(() => starBars.value.reduce((n, b) => n + b.stars, 0))
 </script>
 
 <template>
@@ -43,11 +66,28 @@ const bars = computed(() => {
       </div>
     </div>
 
+    <div class="card">
+      <div class="wallet">
+        <div class="star-big">⭐ <b>{{ stars.balance }}</b> <span>颗可以用</span></div>
+        <div class="sub">今天 +{{ todayStars }} · 一共得了 {{ stars.earned }} · 换掉了 {{ stars.spent }}</div>
+      </div>
+      <p class="rule">每完成一件 1 颗（补做也算）；当天全部完成再 1 颗；连续全部完成 3/7/14/30 天再给 1/3/5/10 颗，30 天以后每多 7 天再给 3 颗</p>
+      <div v-for="r in settings.rewards" :key="r.id" class="reward">
+        <span class="t">{{ r.title }}</span>
+        <span class="cost">{{ r.cost }} ⭐</span>
+        <button class="btn small" :disabled="stars.balance < r.cost" @click="doRedeem(r)">兑换</button>
+      </div>
+      <p v-if="!settings.rewards.length" class="hint-link" @click="emit('go', 'settings')">还没有奖励，爸爸妈妈可以在设置里加 →</p>
+      <div v-if="recent.length" class="recent">
+        最近换的：<span v-for="r in recent" :key="r.id">{{ when(r.at) }} {{ r.title }}（{{ r.cost }} ⭐）</span>
+      </div>
+    </div>
+
     <div class="card streak">
       <div class="fire">🔥</div>
       <div>
         <div class="big">连续全部完成 <b>{{ streak.current }}</b> 天</div>
-        <div class="sub">最长一次连续 {{ streak.best }} 天 · 没有任务的日子不算也不打断</div>
+        <div class="sub">最长一次连续 {{ streak.best }} 天 · 没任务的日子跳过 · 还欠着以前的作业，那天不算全部完成</div>
       </div>
     </div>
 
@@ -85,6 +125,19 @@ const bars = computed(() => {
         <span><i class="missed" />没做</span>
         <span><i class="pending" />今天还没做</span>
         <span>✓ 全部完成</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>每天得的星星 <small>共 {{ starsInSpan }} 颗</small></h3>
+      <div class="chart short" :class="{ dense: span > 7 }">
+        <div v-for="b in starBars" :key="b.day" class="col" :class="{ today: b.isToday }">
+          <div class="mark star-n">{{ b.stars && span === 7 ? b.stars : '' }}</div>
+          <div class="stack">
+            <div class="seg gold" :style="{ height: b.sh }" />
+          </div>
+          <div class="lbl">{{ b.label }}</div>
+        </div>
       </div>
     </div>
 
@@ -136,6 +189,67 @@ const bars = computed(() => {
 .toggle .on {
   background: var(--primary);
   color: var(--fg);
+}
+.star-big {
+  font-size: 22px;
+  font-weight: 700;
+}
+.star-big b {
+  font-size: 40px;
+  color: #f08c00;
+}
+.star-big span {
+  font-size: 16px;
+  color: var(--muted);
+}
+.rule {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 8px 0 12px;
+}
+.reward {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 2px solid #f8f4ec;
+}
+.reward .t {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 600;
+}
+.reward .cost {
+  font-weight: 700;
+  color: #f08c00;
+}
+.hint-link {
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+}
+.recent {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.recent span + span::before {
+  content: '、';
+}
+h3 small {
+  font-size: 14px;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.chart.short {
+  height: 110px;
+}
+.gold {
+  background: #ffd43b;
+}
+.star-n {
+  color: #f08c00;
 }
 .streak {
   display: flex;

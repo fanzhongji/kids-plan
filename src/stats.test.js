@@ -19,7 +19,7 @@ describe('每天的完成情况', () => {
   const tasks = [
     task('2026-12-12', { doneAt: doneOn('2026-12-12') }),
     task('2026-12-12', { doneAt: doneOn('2026-12-13') }), // 第二天补的
-    task('2026-12-12'), // 没做
+    task('2026-12-12', { routineId: 'r1' }), // 例行没做，过了就算了
     task('2026-12-13', { doneAt: doneOn('2026-12-13'), advancedFrom: '2026-12-15' }), // 提前做
     task('2026-12-14', { postponedFrom: ['2026-12-13'] }), // 从昨天挪来，今天还没做
   ]
@@ -39,8 +39,17 @@ describe('每天的完成情况', () => {
 describe('连续全部完成', () => {
   const full = (d) => task(d, { doneAt: doneOn(d) })
   it('没任务的日子跳过，今天没做完不打断', () => {
-    const tasks = [full('2026-12-09'), task('2026-12-10'), full('2026-12-11'), full('2026-12-13'), task(today)]
+    const tasks = [full('2026-12-09'), task('2026-12-10', { routineId: 'r1' }), full('2026-12-11'), full('2026-12-13'), task(today)]
     expect(streaks(dayStats(tasks, today), today)).toEqual({ current: 2, best: 2 })
+  })
+  it('欠着以前的作业，补完之前每天都不算全部完成', () => {
+    const owed = task('2026-12-11', { doneAt: doneOn(today) }) // 12/11 的作业今天才补
+    const tasks = [full('2026-12-10'), owed, full('2026-12-12'), full('2026-12-13'), full(today)]
+    const days = dayStats(tasks, today)
+    expect(days.get('2026-12-12').backlog).toBe(1)
+    expect(fullDay(days.get('2026-12-13'))).toBe(false)
+    expect(fullDay(days.get(today))).toBe(true)
+    expect(streaks(days, today)).toEqual({ current: 1, best: 1 })
   })
   it('今天做完了算上', () => {
     const tasks = [full('2026-12-12'), full('2026-12-13'), full(today)]

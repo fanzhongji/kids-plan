@@ -1,21 +1,26 @@
-import { toKey, range } from './dates.js'
+import { toKey, range, addDays } from './dates.js'
+
+const doneDay = (t) => (t.doneAt ? toKey(new Date(t.doneAt)) : null)
 
 /**
  * 按计划日期汇总每天的完成情况。一件任务算在它最后的计划日期那天：
  * 当天或更早打勾算按时完成（提前拿来做的也算在做的那天），过了那天才打勾算补做，
  * 还没打勾的，以前的算没完成，今天的算还在做。挪走的另记在挪出的那天。
+ * backlog：那天结束时还欠着几件以前的作业（例行任务过了就算了，不欠）。
  */
 export function dayStats(tasks, today) {
   const days = new Map()
   const get = (day) => {
-    if (!days.has(day)) days.set(day, { day, total: 0, onTime: 0, late: 0, missed: 0, pending: 0, early: 0, moved: 0, minutes: 0 })
+    if (!days.has(day)) {
+      days.set(day, { day, total: 0, onTime: 0, late: 0, missed: 0, pending: 0, early: 0, moved: 0, minutes: 0, backlog: 0 })
+    }
     return days.get(day)
   }
   for (const t of tasks) {
     const s = get(t.planDate)
     s.total++
     if (t.doneAt) {
-      if (toKey(new Date(t.doneAt)) <= t.planDate) {
+      if (doneDay(t) <= t.planDate) {
         s.onTime++
         s.minutes += t.minutes || 0
         if (t.advancedFrom) s.early++
@@ -24,11 +29,19 @@ export function dayStats(tasks, today) {
     else s.pending++
     for (const d of t.postponedFrom ?? []) get(d).moved++
   }
+  for (const t of tasks) {
+    const dd = doneDay(t)
+    if (t.routineId || (dd && dd <= t.planDate)) continue
+    const last = dd ? addDays(dd, -1) : today
+    for (let d = addDays(t.planDate, 1); d <= last && d <= today; d = addDays(d, 1)) {
+      if (days.has(d)) days.get(d).backlog++
+    }
+  }
   return days
 }
 
-/** 这天的任务都按时做完了 */
-export const fullDay = (s) => !!s && s.total > 0 && s.onTime === s.total
+/** 这天全部完成：当天的任务都按时做完，以前欠的也补完了 */
+export const fullDay = (s) => !!s && s.total > 0 && s.onTime === s.total && !s.backlog
 
 /**
  * 连续全部完成的天数。没有任务的日子跳过，不算也不打断；今天还没做完不打断，做完了算上。
@@ -59,7 +72,7 @@ export function summarize(tasks, days, from, to) {
   const planned = sum('total')
 
   const inRange = tasks.filter((t) => t.planDate >= from && t.planDate <= to)
-  const onTime = (t) => t.doneAt && toKey(new Date(t.doneAt)) <= t.planDate
+  const onTime = (t) => t.doneAt && doneDay(t) <= t.planDate
 
   const bySubject = new Map()
   for (const t of inRange) {

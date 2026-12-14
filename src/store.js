@@ -1,10 +1,12 @@
-import { ref, watch, getCurrentScope, onScopeDispose } from 'vue'
+import { ref, computed, watch, getCurrentScope, onScopeDispose } from 'vue'
 import { liveQuery } from 'dexie'
 import { db } from './db.js'
 import { addDays, todayKey } from './dates.js'
 import { DEFAULT_SETTINGS, postponeCheck, toggleCheck, advanceCheck } from './rules.js'
 import { BASE_SUBJECTS, TEMPLATES } from './catalog.js'
 import { routineOn, routineTask, routineTaskId } from './routines.js'
+import { dayStats, streaks } from './stats.js'
+import { starLedger, spentStars } from './stars.js'
 
 export const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -164,11 +166,57 @@ export function ensureRoutineTasks(day = today.value) {
     if (fresh.length) await db.tasks.bulkAdd(fresh)
   })
 }
+/** 星星从第一次打开这个版本的那天开始攒，以前的记录不补 */
+export function ensureStarsFrom() {
+  return db.transaction('rw', db.settings, async () => {
+    if (!(await db.settings.get('starsFrom'))) await setSetting('starsFrom', today.value)
+  })
+}
+
 watch(
   today,
-  (d) => Promise.all([returnAdvanced(d), ensureRoutineTasks(d)]).catch((e) => console.error(e)),
+  (d) => Promise.all([returnAdvanced(d), ensureRoutineTasks(d), ensureStarsFrom()]).catch((e) => console.error(e)),
   { immediate: true },
 )
+
+function starsOf(tasks, s) {
+  const days = dayStats(tasks, today.value)
+  const { byDay, earned } = starLedger(tasks, days, today.value, s.starsFrom)
+  const spent = spentStars(s.redemptions)
+  return { tasks, days, byDay, earned, spent, balance: earned - spent, streak: streaks(days, today.value) }
+}
+
+/** 星星、连续天数和每天的完成情况，跟着任务和兑换记录自动更新 */
+export function useStars() {
+  const tasks = useLive(() => db.tasks.toArray(), [], [])
+  return computed(() => starsOf(tasks.value, settings.value))
+}
+
+export function redeem(rewardId) {
+  return db.transaction('rw', db.tasks, db.settings, async () => {
+    const s = await loadSettings()
+    const reward = s.rewards.find((r) => r.id === rewardId)
+    if (!reward) throw new Error('这个奖励已经删掉了')
+    const { balance } = starsOf(await db.tasks.toArray(), s)
+    if (balance < reward.cost) throw new Error(`星星不够，还差 ${reward.cost - balance} 颗`)
+    const record = { id: newId(), at: new Date().toISOString(), title: reward.title, cost: reward.cost }
+    await setSetting('redemptions', [...s.redemptions, record])
+  })
+}
+
+export function addReward(title, cost) {
+  return db.transaction('rw', db.settings, async () => {
+    const s = await loadSettings()
+    await setSetting('rewards', [...s.rewards, { id: newId(), title, cost }])
+  })
+}
+
+export function deleteReward(id) {
+  return db.transaction('rw', db.settings, async () => {
+    const s = await loadSettings()
+    await setSetting('rewards', s.rewards.filter((r) => r.id !== id))
+  })
+}
 
 /** 新建例行任务，从今天开始算 */
 export async function addRoutine({ subject, title, minutes, days }) {

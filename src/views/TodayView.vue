@@ -1,7 +1,7 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { db } from '../db.js'
-import { today, settings, useLive, toggleDone, postpone, putBack, countPostponedOn } from '../store.js'
+import { today, settings, useLive, useStars, toggleDone, postpone, putBack, countPostponedOn } from '../store.js'
 import { longDate, daysBetween, toKey, md } from '../dates.js'
 import { postponeCheck } from '../rules.js'
 import { SCOPES, sortTasks, sumMinutes, fmtMinutes } from '../catalog.js'
@@ -63,7 +63,30 @@ async function doPostpone(task) {
   }
 }
 
-const doToggle = (t) => toggleDone(t.id).catch((e) => toast(e.message))
+const stars = useStars()
+const todayStars = computed(() => stars.value.byDay.get(today.value) ?? { total: 0, full: 0, streak: 0, run: 0 })
+
+// 打勾后星星变多了才夸一句；刚打开页面、换天时的变化不算
+let justToggled = false
+watch(todayStars, (now, before) => {
+  if (!justToggled || now.total === before.total) return
+  justToggled = false
+  const n = now.total - before.total
+  if (n < 0) return
+  if (now.streak && !before.streak) toast(`连续 ${now.run} 天全部完成！+${n} ⭐`)
+  else if (now.full && !before.full) toast(`今天全部完成！+${n} ⭐`)
+  else toast(`+${n} ⭐`)
+})
+
+async function doToggle(t) {
+  justToggled = true
+  try {
+    await toggleDone(t.id)
+  } catch (e) {
+    justToggled = false
+    toast(e.message)
+  }
+}
 
 async function doPutBack(task) {
   if (!(await ask(`把「${task.title}」放回 ${md(task.advancedFrom)} 再做？`, { okText: '放回去' }))) return
@@ -92,6 +115,11 @@ async function doPutBack(task) {
       <div class="bar"><div :style="{ width: (doneCount / total) * 100 + '%' }" /></div>
       <div v-if="allDone" class="cheer">🎉 今天的计划全部完成！</div>
       <div v-else class="tip">今天还能挪 {{ leftPostpones }} 件到明天</div>
+      <div class="stars" @click="emit('go', 'stats')">
+        <span>⭐ 今天 <b>+{{ todayStars.total }}</b></span>
+        <span>一共 <b>{{ stars.balance }}</b> 颗</span>
+        <span v-if="stars.streak.current">🔥 连续 <b>{{ stars.streak.current }}</b> 天</span>
+      </div>
     </div>
 
     <div v-if="overdue.length" class="section">
@@ -178,6 +206,21 @@ h2 small {
   margin-top: 10px;
   color: var(--muted);
   font-size: 15px;
+}
+.stars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 2px dashed #f1ece2;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.stars b {
+  font-size: 20px;
+  color: #f08c00;
 }
 .warn {
   color: #e03131;

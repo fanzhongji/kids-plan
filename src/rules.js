@@ -6,6 +6,9 @@ export const DEFAULT_SETTINGS = {
   customSubjects: [],
   recentTitles: {}, // { 学科: [最近自己写过的作业名] }
   lastBackupAt: null,
+  starsFrom: null, // 从哪天开始攒星星，第一次打开有星星的版本那天
+  rewards: [], // 家长写的奖励 [{ id, title, cost }]
+  redemptions: [], // 兑换记录 [{ id, at, title, cost }]
 }
 
 /**

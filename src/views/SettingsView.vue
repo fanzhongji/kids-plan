@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { db } from '../db.js'
-import { settings, setSetting, useLive, ensureRoutineTasks } from '../store.js'
+import { settings, setSetting, useLive, ensureRoutineTasks, ensureStarsFrom, addReward, deleteReward } from '../store.js'
+import { md, toKey } from '../dates.js'
 import { ask, tell, toast } from '../ui.js'
 import { buildBackup, shareBackup, parseBackup, restoreBackup } from '../backup.js'
 
@@ -48,7 +49,7 @@ async function onPickFile(e) {
     })
     if (!ok) return
     await restoreBackup(data)
-    await ensureRoutineTasks()
+    await Promise.all([ensureRoutineTasks(), ensureStarsFrom()])
     toast('恢复好了')
   } catch (err) {
     tell(err.message)
@@ -59,6 +60,27 @@ const BUILD_TIME = __BUILD_TIME__
 
 const PER_TASK = [0, 1, 2]
 const PER_DAY = [0, 1, 2, 3]
+
+const rewardTitle = ref('')
+const rewardCost = ref(10)
+async function doAddReward() {
+  const title = rewardTitle.value.trim()
+  const cost = Math.round(Number(rewardCost.value))
+  if (!title) return toast('写一下奖励是什么')
+  if (!(cost > 0)) return toast('要几颗星星？写个大于 0 的数')
+  rewardTitle.value = ''
+  await addReward(title, cost)
+  toast('加好了')
+}
+async function doDeleteReward(r) {
+  if (!(await ask(`删掉奖励「${r.title}」？\n以前换过的记录还留着。`, { okText: '删除' }))) return
+  await deleteReward(r.id)
+}
+const redemptions = computed(() => [...settings.value.redemptions].reverse())
+const when = (iso) => {
+  const d = new Date(iso)
+  return `${md(toKey(d))} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+}
 </script>
 
 <template>
@@ -96,6 +118,32 @@ const PER_DAY = [0, 1, 2, 3]
           </button>
         </div>
       </div>
+    </div>
+
+    <div class="card">
+      <h3>星星奖励</h3>
+      <p class="hint">
+        写上可以用星星换的奖励。孩子在「统计」页点兑换，扣掉星星并留下记录。星星从 {{ settings.starsFrom ? md(settings.starsFrom) : '今天' }} 开始攒
+      </p>
+      <div v-for="r in settings.rewards" :key="r.id" class="reward">
+        <span class="t">{{ r.title }}</span>
+        <b>{{ r.cost }} ⭐</b>
+        <button class="del" aria-label="删除" @click="doDeleteReward(r)">✕</button>
+      </div>
+      <div class="add-reward">
+        <input v-model="rewardTitle" placeholder="奖励，比如：看动画 20 分钟" />
+        <input v-model="rewardCost" class="cost" type="number" min="1" inputmode="numeric" aria-label="要几颗星星" />
+        <span>⭐</span>
+        <button class="btn small" @click="doAddReward">加上</button>
+      </div>
+      <template v-if="redemptions.length">
+        <h4>兑换记录</h4>
+        <div v-for="r in redemptions" :key="r.id" class="record">
+          <span>{{ when(r.at) }}</span>
+          <span class="t">{{ r.title }}</span>
+          <b>-{{ r.cost }} ⭐</b>
+        </div>
+      </template>
     </div>
 
     <div class="card">
@@ -157,6 +205,59 @@ const PER_DAY = [0, 1, 2, 3]
 }
 .btn.ghost {
   border: 2px solid var(--border);
+}
+.reward,
+.record {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 2px solid #f8f4ec;
+}
+.reward .t,
+.record .t {
+  flex: 1;
+  font-weight: 600;
+}
+.reward b {
+  color: #f08c00;
+}
+.record {
+  font-size: 15px;
+  color: var(--muted);
+}
+.record .t {
+  color: var(--fg);
+}
+.del {
+  font-size: 18px;
+  color: var(--muted);
+  padding: 4px 8px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.add-reward {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.add-reward input {
+  padding: 10px 14px;
+  font-size: 16px;
+}
+.add-reward .cost {
+  width: 80px;
+  flex: none;
+}
+.add-reward .btn {
+  flex: none;
+  white-space: nowrap;
+}
+h4 {
+  margin: 18px 0 4px;
+  font-size: 16px;
 }
 .version {
   text-align: center;
