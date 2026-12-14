@@ -8,16 +8,19 @@ const props = defineProps({
   postponable: { type: Object, default: null }, // postponeCheck 的结果；null 表示不显示"挪到明天"
   late: { type: Number, default: 0 }, // 比计划晚了几天
   dateLabel: { type: String, default: '' }, // 在"按作业"视图里显示计划日期
+  locked: Boolean, // 不是今天能打勾的，点了只提示原因
+  advanceable: Boolean, // 显示"今天做"
+  returnable: Boolean, // 提前拿来的，显示"放回"
   deletable: Boolean,
 })
-const emit = defineEmits(['toggle', 'postpone', 'delete'])
+const emit = defineEmits(['toggle', 'postpone', 'advance', 'return', 'delete'])
 
 const done = computed(() => !!props.task.doneAt)
 const moved = computed(() => props.task.postponedFrom?.length ?? 0)
 </script>
 
 <template>
-  <div class="task" :class="{ done }">
+  <div class="task" :class="{ done, locked }">
     <button class="check" :aria-label="done ? '取消完成' : '完成'" @click="emit('toggle')">
       <span v-if="done">✓</span>
     </button>
@@ -32,6 +35,7 @@ const moved = computed(() => props.task.postponedFrom?.length ?? 0)
         <span v-if="task.dueDate">{{ md(task.dueDate) }} 交</span>
         <span v-if="late && !done" class="late">晚了 {{ late }} 天</span>
         <span v-if="moved" class="moved">挪过 {{ moved }} 次</span>
+        <span v-if="task.advancedFrom" class="early">提前 · 原定 {{ md(task.advancedFrom) }}</span>
       </div>
     </div>
     <button
@@ -41,6 +45,10 @@ const moved = computed(() => props.task.postponedFrom?.length ?? 0)
       @click="emit('postpone')"
     >
       挪到明天
+    </button>
+    <button v-if="advanceable && !done" class="btn small ghost go" @click="emit('advance')">今天做</button>
+    <button v-if="returnable && !done" class="btn small ghost" @click="emit('return')">
+      放回 {{ md(task.advancedFrom) }}
     </button>
     <button v-if="deletable" class="del" aria-label="删除" @click="emit('delete')">✕</button>
   </div>
@@ -78,6 +86,14 @@ const moved = computed(() => props.task.postponedFrom?.length ?? 0)
   border-color: var(--ok);
   transform: scale(1.05);
 }
+.locked .check {
+  border-style: dashed;
+  background: #faf7f0;
+}
+.locked.done .check {
+  background: #b2f2dc;
+  border-color: #b2f2dc;
+}
 .body {
   flex: 1;
   min-width: 0;
@@ -114,6 +130,13 @@ const moved = computed(() => props.task.postponedFrom?.length ?? 0)
 }
 .moved {
   color: #e8590c;
+}
+.early {
+  color: #2f9e44;
+  font-weight: 600;
+}
+.btn.small.go {
+  border-color: var(--primary);
 }
 .routine {
   color: #0c8599;

@@ -66,6 +66,7 @@ export function parseBackup(text) {
       typeof t.subject === 'string' &&
       DATE_RE.test(t.planDate) &&
       (t.dueDate == null || DATE_RE.test(t.dueDate)) &&
+      (t.advancedFrom == null || DATE_RE.test(t.advancedFrom)) &&
       (t.minutes == null || (Number.isInteger(t.minutes) && t.minutes > 0)) &&
       Array.isArray(t.postponedFrom)
     if (!ok) throw new Error('备份文件里有损坏的任务数据')

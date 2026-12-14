@@ -1,8 +1,8 @@
 <script setup>
 import { computed } from 'vue'
 import { db } from '../db.js'
-import { today, settings, useLive, toggleDone, postpone, countPostponedOn } from '../store.js'
-import { longDate, daysBetween, toKey } from '../dates.js'
+import { today, settings, useLive, toggleDone, postpone, putBack, countPostponedOn } from '../store.js'
+import { longDate, daysBetween, toKey, md } from '../dates.js'
 import { postponeCheck } from '../rules.js'
 import { SCOPES, sortTasks, sumMinutes, fmtMinutes } from '../catalog.js'
 import { ask, toast } from '../ui.js'
@@ -62,6 +62,18 @@ async function doPostpone(task) {
     toast(e.message)
   }
 }
+
+const doToggle = (t) => toggleDone(t.id).catch((e) => toast(e.message))
+
+async function doPutBack(task) {
+  if (!(await ask(`把「${task.title}」放回 ${md(task.advancedFrom)} 再做？`, { okText: '放回去' }))) return
+  try {
+    await putBack(task.id)
+    toast(`已放回 ${md(task.advancedFrom)}`)
+  } catch (e) {
+    toast(e.message)
+  }
+}
 </script>
 
 <template>
@@ -89,7 +101,7 @@ async function doPostpone(task) {
         :key="t.id"
         :task="t"
         :late="daysBetween(t.planDate, today)"
-        @toggle="toggleDone(t)"
+        @toggle="doToggle(t)"
       />
     </div>
 
@@ -99,9 +111,11 @@ async function doPostpone(task) {
         v-for="t in s.tasks"
         :key="t.id"
         :task="t"
-        :postponable="t.routineId ? null : check(t)"
-        @toggle="toggleDone(t)"
+        :postponable="t.routineId || t.advancedFrom ? null : check(t)"
+        :returnable="!!t.advancedFrom"
+        @toggle="doToggle(t)"
         @postpone="doPostpone(t)"
+        @return="doPutBack(t)"
       />
     </div>
 

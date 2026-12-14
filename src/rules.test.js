@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { postponeCheck, DEFAULT_SETTINGS } from './rules.js'
+import { postponeCheck, toggleCheck, advanceCheck, DEFAULT_SETTINGS } from './rules.js'
 import { addDays, range, daysBetween } from './dates.js'
 import { parseBackup, buildBackup } from './backup.js'
 import { fmtMinutes, sumMinutes, sortTasks, guessMinutes, TEMPLATES, MINUTE_CHOICES } from './catalog.js'
@@ -40,6 +40,49 @@ describe('postponeCheck', () => {
   })
   it('例行任务不能挪', () => {
     expect(postponeCheck({ ...base, dueDate: null, routineId: 'r1' }, ctx()).ok).toBe(false)
+  })
+  it('提前拿来的不能挪到明天，只能放回去', () => {
+    const r = postponeCheck({ ...base, advancedFrom: '2026-12-10' }, ctx())
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain('12/10')
+  })
+})
+
+// 本地时间某天上午 10 点打的勾
+const doneOn = (key) => new Date(`${key}T10:00:00`).toISOString()
+
+describe('只在今天打勾', () => {
+  it('今天的任务能打勾，今天打的勾能撤销', () => {
+    expect(toggleCheck(base, today).ok).toBe(true)
+    expect(toggleCheck({ ...base, doneAt: doneOn(today) }, today).ok).toBe(true)
+  })
+  it('以后的任务不能直接打勾', () => {
+    const r = toggleCheck({ ...base, planDate: '2026-12-09' }, today)
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain('今天做')
+  })
+  it('以前打的勾改不了', () => {
+    expect(toggleCheck({ ...base, planDate: '2026-12-07', doneAt: doneOn('2026-12-07') }, today).ok).toBe(false)
+  })
+  it('以前没做完的作业可以今天补，例行任务不行', () => {
+    expect(toggleCheck({ ...base, planDate: '2026-12-07' }, today).ok).toBe(true)
+    expect(toggleCheck({ ...base, planDate: '2026-12-07', routineId: 'r1' }, today).ok).toBe(false)
+  })
+})
+
+describe('提前做', () => {
+  it('以后没做的任务能拿到今天', () => {
+    expect(advanceCheck({ ...base, planDate: '2026-12-10' }, today).ok).toBe(true)
+  })
+  it('今天的、以前的、做完的不用拿', () => {
+    expect(advanceCheck(base, today).ok).toBe(false)
+    expect(advanceCheck({ ...base, planDate: '2026-12-07' }, today).ok).toBe(false)
+    expect(advanceCheck({ ...base, planDate: '2026-12-10', doneAt: doneOn(today) }, today).ok).toBe(false)
+  })
+  it('备份里带着原定日期能导回来，乱写的不行', () => {
+    const pack = (t) => JSON.stringify(buildBackup({ tasks: [t], groups: [], settings: [] }))
+    expect(parseBackup(pack({ ...base, advancedFrom: '2026-12-10' })).tasks[0].advancedFrom).toBe('2026-12-10')
+    expect(() => parseBackup(pack({ ...base, advancedFrom: '12/10' }))).toThrow()
   })
 })
 

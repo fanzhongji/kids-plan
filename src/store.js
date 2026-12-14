@@ -2,7 +2,7 @@ import { ref, watch, getCurrentScope, onScopeDispose } from 'vue'
 import { liveQuery } from 'dexie'
 import { db } from './db.js'
 import { addDays, todayKey } from './dates.js'
-import { DEFAULT_SETTINGS, postponeCheck } from './rules.js'
+import { DEFAULT_SETTINGS, postponeCheck, toggleCheck, advanceCheck } from './rules.js'
 import { BASE_SUBJECTS, TEMPLATES } from './catalog.js'
 import { routineOn, routineTask, routineTaskId } from './routines.js'
 
@@ -47,8 +47,43 @@ export const setSetting = (key, value) => db.settings.put({ key, value })
 
 export const countPostponedOn = (day) => db.tasks.where('postponedFrom').equals(day).count()
 
-export function toggleDone(task) {
-  return db.tasks.update(task.id, { doneAt: task.doneAt ? null : new Date().toISOString() })
+export function toggleDone(taskId) {
+  return db.transaction('rw', db.tasks, async () => {
+    const task = await db.tasks.get(taskId)
+    const check = toggleCheck(task, today.value)
+    if (!check.ok) throw new Error(check.reason)
+    await db.tasks.update(taskId, { doneAt: task.doneAt ? null : new Date().toISOString() })
+  })
+}
+
+/** 把以后的任务拿到今天做，记下原来是哪天，没做完可以放回去 */
+export function advance(taskId) {
+  return db.transaction('rw', db.tasks, async () => {
+    const task = await db.tasks.get(taskId)
+    const check = advanceCheck(task, today.value)
+    if (!check.ok) throw new Error(check.reason)
+    await db.tasks.update(taskId, { planDate: today.value, advancedFrom: task.advancedFrom ?? task.planDate })
+  })
+}
+
+export function putBack(taskId) {
+  return db.transaction('rw', db.tasks, async () => {
+    const task = await db.tasks.get(taskId)
+    if (!task.advancedFrom || task.doneAt) throw new Error('这件不能放回去')
+    await db.tasks.update(taskId, { planDate: task.advancedFrom, advancedFrom: undefined })
+  })
+}
+
+/** 提前拿来、当天没做完的，过了那天自动放回原来的日子，不算没完成 */
+function returnAdvanced(day) {
+  return db.transaction('rw', db.tasks, async () => {
+    const stale = await db.tasks
+      .where('planDate')
+      .below(day)
+      .filter((t) => t.advancedFrom && !t.doneAt)
+      .toArray()
+    for (const t of stale) await db.tasks.update(t.id, { planDate: t.advancedFrom, advancedFrom: undefined })
+  })
 }
 
 export function postpone(taskId) {
@@ -129,7 +164,11 @@ export function ensureRoutineTasks(day = today.value) {
     if (fresh.length) await db.tasks.bulkAdd(fresh)
   })
 }
-watch(today, (d) => ensureRoutineTasks(d).catch((e) => console.error(e)), { immediate: true })
+watch(
+  today,
+  (d) => Promise.all([returnAdvanced(d), ensureRoutineTasks(d)]).catch((e) => console.error(e)),
+  { immediate: true },
+)
 
 /** 新建例行任务，从今天开始算 */
 export async function addRoutine({ subject, title, minutes, days }) {

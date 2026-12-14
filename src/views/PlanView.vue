@@ -1,11 +1,12 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { db } from '../db.js'
-import { today, useLive, toggleDone, deleteTask, deleteGroup } from '../store.js'
+import { today, useLive, toggleDone, advance, deleteTask, deleteGroup } from '../store.js'
 import { longDate, relName, md, weekday } from '../dates.js'
 import { sortTasks, byOrder, scopeLabel, subjectColor, sumMinutes, fmtMinutes } from '../catalog.js'
 import { ask, toast } from '../ui.js'
 import { routineOn } from '../routines.js'
+import { toggleCheck, advanceCheck } from '../rules.js'
 import TaskItem from '../components/TaskItem.vue'
 
 const view = ref('date')
@@ -56,6 +57,30 @@ const groups = useLive(
   [],
 )
 
+// 计划页只能给今天的打勾，免得翻计划时点错；以前没做完的去"今天"页补
+function lockReason(t) {
+  if (t.planDate < today.value) return t.doneAt ? '以前打的勾不能改了' : '之前没完成的，到「今天」页补做'
+  const c = toggleCheck(t, today.value)
+  return c.ok ? '' : c.reason
+}
+
+function doToggle(t) {
+  const reason = lockReason(t)
+  if (reason) return toast(reason)
+  toggleDone(t.id).catch((e) => toast(e.message))
+}
+
+async function doAdvance(t) {
+  const msg = `把 ${md(t.planDate)} 的「${t.title}」拿到今天做？\n今天没做完的话，可以放回去。`
+  if (!(await ask(msg, { okText: '今天做' }))) return
+  try {
+    await advance(t.id)
+    toast('已放到今天，去「今天」页打勾')
+  } catch (e) {
+    toast(e.message)
+  }
+}
+
 async function doDelete(t) {
   if (!(await ask(`删除「${t.title}」（${md(t.planDate)}）？`, { okText: '删除' }))) return
   await deleteTask(t.id)
@@ -90,8 +115,11 @@ async function doDeleteGroup(g) {
           v-for="t in d.tasks"
           :key="t.id"
           :task="t"
+          :locked="!!lockReason(t)"
+          :advanceable="advanceCheck(t, today).ok"
           :deletable="editableGroups.has(t.groupId)"
-          @toggle="toggleDone(t)"
+          @toggle="doToggle(t)"
+          @advance="doAdvance(t)"
           @delete="doDelete(t)"
         />
         <p v-if="routinesOn(d.key).length" class="routine-note">🔁 {{ routineNote(d.key) }}</p>
@@ -115,8 +143,11 @@ async function doDeleteGroup(g) {
           :key="t.id"
           :task="t"
           :date-label="`${relName(t.planDate, today)} ${md(t.planDate)}`"
+          :locked="!!lockReason(t)"
+          :advanceable="advanceCheck(t, today).ok"
           :deletable="editableGroups.has(t.groupId)"
-          @toggle="toggleDone(t)"
+          @toggle="doToggle(t)"
+          @advance="doAdvance(t)"
           @delete="doDelete(t)"
         />
       </div>
